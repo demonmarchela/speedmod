@@ -1,0 +1,8 @@
+key.speedmod.up=Speed up
+key.speedmod.down=Speed down
+key.speedmod.bolt=Lightning
+key.speedmod.mask=Toggle mask
+item.speedmod.iskra_helmet.name=Spark Mask
+item.speedmod.iskra_chest.name=Spark Jacket
+item.speedmod.iskra_legs.name=Spark Pants
+item.speedmod.iskra_boots.name=Spark Boots
