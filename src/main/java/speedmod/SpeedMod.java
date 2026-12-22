@@ -1,7 +1,9 @@
 package speedmod;
 
-import net.minecraft.item.Item;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.inventory.EntityEquipmentSlot;
+import net.minecraft.item.Item;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegistryEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -12,28 +14,33 @@ import net.minecraftforge.fml.common.network.NetworkRegistry;
 import net.minecraftforge.fml.common.network.simpleimpl.SimpleNetworkWrapper;
 import net.minecraftforge.fml.relauncher.Side;
 
-@Mod(modid = SpeedMod.ID, name = "Speed Mod", version = "0.1", acceptedMinecraftVersions = "[1.12.2]")
+@Mod(modid = SpeedMod.ID, name = "Speed Mod", version = "0.3", acceptedMinecraftVersions = "[1.12.2]")
 public class SpeedMod {
     public static final String ID = "speedmod";
+    public static final String[] SUITS = {"iskra", "antipod", "klinok", "veteran"};
     public static SimpleNetworkWrapper NET;
     @SidedProxy(clientSide = "speedmod.ClientProxy", serverSide = "speedmod.CommonProxy")
     public static CommonProxy proxy;
+    public static final List<Item> ITEMS = new ArrayList<>();
 
-    public static final Item HELMET = new ItemSuit(EntityEquipmentSlot.HEAD, "iskra_helmet");
-    public static final Item CHEST = new ItemSuit(EntityEquipmentSlot.CHEST, "iskra_chest");
-    public static final Item LEGS = new ItemSuit(EntityEquipmentSlot.LEGS, "iskra_legs");
-    public static final Item BOOTS = new ItemSuit(EntityEquipmentSlot.FEET, "iskra_boots");
-
-    public static final Item[] SERUMS = {
-        new ItemSerum("serum_pure", 1, 0), new ItemSerum("serum_negative", 2, 0),
-        new ItemSerum("serum_v9", 3, 60), new ItemSerum("serum_v10", 4, 90)
-    };
+    static {
+        String[] parts = {"_helmet", "_chest", "_legs", "_boots"};
+        EntityEquipmentSlot[] slots = {EntityEquipmentSlot.HEAD, EntityEquipmentSlot.CHEST, EntityEquipmentSlot.LEGS, EntityEquipmentSlot.FEET};
+        for (int k = 0; k < SUITS.length; k++)
+            for (int i = 0; i < 4; i++) ITEMS.add(new ItemSuit(k, slots[i], SUITS[k] + parts[i]));
+        ITEMS.add(new ItemSerum("serum_pure", 1, 0));
+        ITEMS.add(new ItemSerum("serum_negative", 2, 0));
+        ITEMS.add(new ItemSerum("serum_v9", 3, 60));
+        ITEMS.add(new ItemSerum("serum_v10", 4, 90));
+        ITEMS.add(new ItemSerum("crystal", -1, 0));
+    }
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent e) {
         NET = NetworkRegistry.INSTANCE.newSimpleChannel(ID);
         NET.registerMessage(KeyMessage.Handler.class, KeyMessage.class, 0, Side.SERVER);
         NET.registerMessage(HudMessage.Handler.class, HudMessage.class, 1, Side.CLIENT);
+        NET.registerMessage(BoltMessage.Handler.class, BoltMessage.class, 2, Side.CLIENT);
         MinecraftForge.EVENT_BUS.register(new Powers());
         MinecraftForge.EVENT_BUS.register(this);
         proxy.init();
@@ -41,7 +48,6 @@ public class SpeedMod {
 
     @SubscribeEvent
     public void items(RegistryEvent.Register<Item> e) {
-        e.getRegistry().registerAll(HELMET, CHEST, LEGS, BOOTS);
-        e.getRegistry().registerAll(SERUMS);
+        for (Item i : ITEMS) e.getRegistry().register(i);
     }
 }

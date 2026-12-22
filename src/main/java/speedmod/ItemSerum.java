@@ -25,8 +25,10 @@ public class ItemSerum extends Item {
     public ActionResult<ItemStack> onItemRightClick(World world, EntityPlayer p, EnumHand hand) {
         ItemStack stack = p.getHeldItem(hand);
         if (!world.isRemote) {
-            NBTTagCompound d = p.getEntityData();
-            if (seconds == 0) {
+            NBTTagCompound d = Powers.data(p);
+            if (type < 0) {
+                Powers.addXp(p, 100);
+            } else if (seconds == 0) {
                 d.setInteger("baseType", type);
                 d.setLong("tempUntil", 0);
             } else {

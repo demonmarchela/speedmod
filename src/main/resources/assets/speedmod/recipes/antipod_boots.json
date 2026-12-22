@@ -1,0 +1,1 @@
+{"type": "minecraft:crafting_shaped", "pattern": ["R R", "L L"], "key": {"L": {"item": "minecraft:leather"}, "R": {"item": "minecraft:ender_pearl"}}, "result": {"item": "speedmod:antipod_boots"}}
