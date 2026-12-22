@@ -24,10 +24,16 @@ public class SpeedMod {
     public static final Item LEGS = new ItemSuit(EntityEquipmentSlot.LEGS, "iskra_legs");
     public static final Item BOOTS = new ItemSuit(EntityEquipmentSlot.FEET, "iskra_boots");
 
+    public static final Item[] SERUMS = {
+        new ItemSerum("serum_pure", 1, 0), new ItemSerum("serum_negative", 2, 0),
+        new ItemSerum("serum_v9", 3, 60), new ItemSerum("serum_v10", 4, 90)
+    };
+
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent e) {
         NET = NetworkRegistry.INSTANCE.newSimpleChannel(ID);
         NET.registerMessage(KeyMessage.Handler.class, KeyMessage.class, 0, Side.SERVER);
+        NET.registerMessage(HudMessage.Handler.class, HudMessage.class, 1, Side.CLIENT);
         MinecraftForge.EVENT_BUS.register(new Powers());
         MinecraftForge.EVENT_BUS.register(this);
         proxy.init();
@@ -36,5 +42,6 @@ public class SpeedMod {
     @SubscribeEvent
     public void items(RegistryEvent.Register<Item> e) {
         e.getRegistry().registerAll(HELMET, CHEST, LEGS, BOOTS);
+        e.getRegistry().registerAll(SERUMS);
     }
 }

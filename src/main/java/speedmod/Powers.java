@@ -6,7 +6,11 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.ai.attributes.AttributeModifier;
 import net.minecraft.entity.ai.attributes.IAttributeInstance;
-import net.minecraft.entity.effect.EntityLightningBolt;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.SoundEvents;
+import net.minecraft.util.EnumParticleTypes;
+import net.minecraft.util.SoundCategory;
+import net.minecraft.world.WorldServer;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.item.ItemStack;
@@ -15,7 +19,6 @@ import net.minecraft.util.DamageSource;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.text.TextComponentString;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -23,7 +26,29 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 public class Powers {
     private static final UUID SPEED_ID = UUID.fromString("7a1c2f6e-3b5d-4f0a-9c8e-1d2b3a4c5e6f");
-    private static final int MAX = 5;
+
+    static int type(EntityPlayer p) {
+        NBTTagCompound d = p.getEntityData();
+        return d.getLong("tempUntil") > p.world.getTotalWorldTime() ? d.getInteger("tempType") : d.getInteger("baseType");
+    }
+
+    // jagged line of coloured dust
+    static void arc(EntityPlayer p, Vec3d from, Vec3d to, double jitter) {
+        int c = SpeedType.COLOR[type(p)];
+        double r = Math.max(0.001, (c >> 16 & 255) / 255.0), g = (c >> 8 & 255) / 255.0, b = (c & 255) / 255.0;
+        int parts = Math.max(2, (int) (from.distanceTo(to) * 2));
+        Vec3d last = from;
+        for (int i = 1; i <= parts; i++) {
+            Vec3d next = from.add(to.subtract(from).scale((double) i / parts));
+            if (i < parts) next = next.addVector((p.world.rand.nextDouble() - 0.5) * jitter,
+                (p.world.rand.nextDouble() - 0.5) * jitter, (p.world.rand.nextDouble() - 0.5) * jitter);
+            for (int k = 0; k < 5; k++) {
+                Vec3d q = last.add(next.subtract(last).scale(k / 5.0));
+                ((WorldServer) p.world).spawnParticle(EnumParticleTypes.REDSTONE, q.x, q.y, q.z, 0, r, g, b, 1.0);
+            }
+            last = next;
+        }
+    }
 
     static boolean fullSuit(EntityPlayer p) {
         return p.getItemStackFromSlot(EntityEquipmentSlot.HEAD).getItem() == SpeedMod.HELMET
@@ -43,9 +68,8 @@ public class Powers {
         if (!fullSuit(p)) return;
         NBTTagCompound d = p.getEntityData();
         if (action == 0 || action == 1) {
-            int level = Math.max(0, Math.min(MAX, d.getInteger("speedLevel") + (action == 0 ? 1 : -1)));
+            int level = Math.max(0, Math.min(SpeedType.MAX[type(p)], d.getInteger("speedLevel") + (action == 0 ? 1 : -1)));
             d.setInteger("speedLevel", level);
-            p.sendStatusMessage(new TextComponentString("Speed: " + level + "/" + MAX), true);
         } else if (action == 2 && p.world.getTotalWorldTime() >= d.getLong("boltReady")) {
             d.setLong("boltReady", p.world.getTotalWorldTime() + 40);
             bolt(p);
@@ -70,8 +94,8 @@ public class Powers {
                 hit = r.hitVec;
             }
         }
-        // true = visual only, no fire
-        p.world.addWeatherEffect(new EntityLightningBolt(p.world, hit.x, hit.y, hit.z, true));
+        arc(p, start.addVector(0, -0.4, 0).add(p.getLookVec()), hit, 0.9);
+        p.world.playSound(null, p.posX, p.posY, p.posZ, SoundEvents.ENTITY_LIGHTNING_IMPACT, SoundCategory.PLAYERS, 1F, 1.5F);
         if (target != null) target.attackEntityFrom(DamageSource.LIGHTNING_BOLT, 8F);
     }
 
@@ -88,7 +112,31 @@ public class Powers {
             return;
         }
         if (!suit) p.getEntityData().setInteger("speedLevel", 0);
-        double want = p.getEntityData().getInteger("speedLevel") * 0.8;
+        NBTTagCompound d = p.getEntityData();
+        int type = type(p);
+        int level = Math.min(d.getInteger("speedLevel"), SpeedType.MAX[type]);
+        d.setInteger("speedLevel", level);
+        if (p.ticksExisted % 5 == 0) {
+            int left = (int) Math.max(0, (d.getLong("tempUntil") - p.world.getTotalWorldTime()) / 20);
+            SpeedMod.NET.sendTo(new HudMessage(suit, level, type, left), (EntityPlayerMP) p);
+        }
+        if (level > 0 && p.ticksExisted % 3 == 0) {
+            double mx = p.posX - d.getDouble("lastX"), mz = p.posZ - d.getDouble("lastZ");
+            d.setDouble("lastX", p.posX);
+            d.setDouble("lastZ", p.posZ);
+            double moved = Math.sqrt(mx * mx + mz * mz);
+            if (moved > 0.3) {
+                for (int i = 0; i < 2; i++) {
+                    Vec3d at = new Vec3d(p.posX, p.posY + 0.2 + p.world.rand.nextDouble() * 1.1, p.posZ);
+                    Vec3d back = new Vec3d(-mx / moved, 0, -mz / moved);
+                    arc(p, at.add(back.scale(0.6)), at.add(back.scale(2.5)), 0.6);
+                }
+            } else if (p.ticksExisted % 15 == 0) {
+                Vec3d feet = new Vec3d(p.posX, p.posY, p.posZ);
+                arc(p, feet.addVector(0.5, 0.2, 0), feet.addVector(-0.4, 1.3, 0.3), 0.5);
+            }
+        }
+        double want = level * 0.8;
         AttributeModifier old = speed.getModifier(SPEED_ID);
         if (old != null && old.getAmount() == want) return;
         if (old != null) speed.removeModifier(SPEED_ID);
