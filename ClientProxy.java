@@ -30,10 +30,10 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
 public class ClientProxy extends CommonProxy {
-    private final String[] names = {"up", "down", "bolt", "mask", "phase", "slow", "special", "remnant", "tree"};
+    private final String[] names = {"up", "down", "bolt", "mask", "phase", "slow", "special", "remnant", "tree", "stop"};
     private final int[] codes = {Keyboard.KEY_R, Keyboard.KEY_Z, Keyboard.KEY_G, Keyboard.KEY_V,
-        Keyboard.KEY_B, Keyboard.KEY_N, Keyboard.KEY_H, Keyboard.KEY_C, Keyboard.KEY_K};
-    private final KeyBinding[] keys = new KeyBinding[9];
+        Keyboard.KEY_B, Keyboard.KEY_N, Keyboard.KEY_H, Keyboard.KEY_C, Keyboard.KEY_K, Keyboard.KEY_J};
+    private final KeyBinding[] keys = new KeyBinding[10];
     private double shownSpeed;
 
     @Override
@@ -48,13 +48,38 @@ public class ClientProxy extends CommonProxy {
     // water and wall running are client-side movement
     @Override
     public void move(EntityPlayer p) {
-        if (p != Minecraft.getMinecraft().player || HudMessage.suit < 0 || HudMessage.level == 0 || p.isSneaking()) return;
+        if (p != Minecraft.getMinecraft().player || HudMessage.level == 0 || p.isSneaking()) return;
         if ((HudMessage.skills & 1) != 0 && p.motionY <= 0
                 && p.world.getBlockState(new BlockPos(p.posX, p.posY - 0.1, p.posZ)).getMaterial() == Material.WATER) {
             p.motionY = 0;
             p.onGround = true;
         }
         if ((HudMessage.skills & 2) != 0 && p.collidedHorizontally && p.moveForward > 0) p.motionY = 0.4;
+    }
+
+    @Override
+    public boolean phasing(EntityPlayer p) {
+        return p == Minecraft.getMinecraft().player && HudMessage.phasing == 1;
+    }
+
+    @Override
+    public void phaseMove(EntityPlayer p) {
+        net.minecraft.client.settings.GameSettings s = Minecraft.getMinecraft().gameSettings;
+        p.motionY = s.keyBindJump.isKeyDown() ? 0.2 : s.keyBindSneak.isKeyDown() ? -0.2 : 0;
+    }
+
+    // ability list in the top left corner
+    private void abilities(Minecraft mc) {
+        int[][] rows = {{2, 4}, {4, 2}, {5, 3}, {9, 7}, {7, 6}, {-1, 0}, {-1, 1}, {-1, 5}};
+        int y = 4;
+        for (int[] row : rows) {
+            boolean on = (HudMessage.skills & 1 << row[1]) != 0;
+            String key = row[0] < 0 ? "-" : keys[row[0]].getDisplayName();
+            String text = "[" + key + "] " + I18n.format("speedmod.skill." + Skills.NAME[row[1]]);
+            Gui.drawRect(2, y - 1, 6 + mc.fontRenderer.getStringWidth(text), y + 9, 0x70000000);
+            mc.fontRenderer.drawStringWithShadow(text, 4, y, on ? 0xFFFFFFFF : 0xFF666666);
+            y += 11;
+        }
     }
 
     @SubscribeEvent
@@ -80,22 +105,18 @@ public class ClientProxy extends CommonProxy {
 
     @SubscribeEvent
     public void hud(RenderGameOverlayEvent.Post e) {
-        if (e.getType() != RenderGameOverlayEvent.ElementType.ALL || HudMessage.suit < 0 || HudMessage.max == 0) return;
+        if (e.getType() != RenderGameOverlayEvent.ElementType.ALL || HudMessage.max == 0) return;
         Minecraft mc = Minecraft.getMinecraft();
         int w = e.getResolution().getScaledWidth(), h = e.getResolution().getScaledHeight();
         int t = HudMessage.type, color = 0xFF000000 | SpeedType.COLOR[t], max = Math.max(1, HudMessage.max);
 
-        // slanted segments on the right with the power icon on top
-        int step = 110 / max, top = h / 2 - 55, x = w - 20;
-        Gui.drawRect(x - 6, top - 4, w - 2, top + step * max + 4, 0x70000000);
-        for (int i = 0; i < max; i++) {
-            int y = top + step * (max - 1 - i);
-            boolean on = i < HudMessage.level;
-            for (int k = 0; k < step - 3; k++)
-                Gui.drawRect(x - 2 + k / 3, y + k + 1, x + 10 + k / 3, y + k + 2, on ? color : 0xFF33363C);
-            if (on) Gui.drawRect(x - 4, y + 1, x - 3, y + step - 2, 0xFFFFFFFF);
-        }
-        GuiSkills.icon(HudMessage.type == 2 ? 2 : 1, x - 3, top - 24);
+        abilities(mc);
+        // small horizontal speed bar above the speedometer
+        int bx = w - 84, by = h - 76;
+        Gui.drawRect(bx - 20, by - 3, w - 2, by + 8, 0x80000000);
+        GuiSkills.icon(HudMessage.type == 2 ? 2 : 1, bx - 19, by - 5);
+        for (int i = 0; i < max; i++)
+            Gui.drawRect(bx + i * 80 / max, by, bx + (i + 1) * 80 / max - 1, by + 5, i < HudMessage.level ? color : 0xFF33363C);
         // speedometer
         int cx = w - 44, cy = h - 30;
         Gui.drawRect(cx - 40, cy - 36, cx + 40, cy + 24, 0x80000000);
@@ -111,7 +132,7 @@ public class ClientProxy extends CommonProxy {
 
         String name = I18n.format("speedmod.type." + t);
         if (HudMessage.seconds > 0) name += " " + HudMessage.seconds + "s";
-        mc.fontRenderer.drawStringWithShadow(name, w - mc.fontRenderer.getStringWidth(name) - 4, top - 36, color);
+        mc.fontRenderer.drawStringWithShadow(name, w - mc.fontRenderer.getStringWidth(name) - 4, by - 14, color);
     }
 
     @SubscribeEvent

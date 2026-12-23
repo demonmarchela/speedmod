@@ -2,6 +2,14 @@ package speedmod;
 
 import java.util.Random;
 import java.util.UUID;
+import net.minecraft.entity.item.EntityItem;
+import net.minecraft.entity.monster.EntityZombie;
+import net.minecraft.init.Enchantments;
+import net.minecraft.init.Items;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.LivingDropsEvent;
+import net.minecraftforge.event.entity.living.LivingEvent;
+import net.minecraftforge.event.entity.living.LivingSpawnEvent;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -124,10 +132,18 @@ public class Powers {
         d.setLong("tempUntil", now(p) + seconds * 20L);
     }
 
+    static void lend(EntityPlayer p, int skill, int seconds) {
+        NBTTagCompound d = data(p);
+        int mask = boosted(p) ? d.getInteger("tempSkills") : 0;
+        d.setInteger("tempSkills", mask | 1 << skill);
+        d.setInteger("tempType", 4);
+        d.setLong("tempUntil", now(p) + seconds * 20L);
+    }
+
     static int max(EntityPlayer p) {
         if (data(p).getInteger("power") == 0 && !boosted(p)) return 0;
         int t = type(p);
-        return Math.min(5, rank(p)) + (t == 3 ? 2 : t == 4 ? 1 : 0);
+        return Math.min(20, rank(p) * 2 + (t == 3 ? 4 : t == 4 ? 2 : 0));
     }
 
     static void say(EntityPlayer p, String key, Object... args) {
@@ -198,7 +214,7 @@ public class Powers {
             return;
         }
         int kind = suit(p);
-        if (kind < 0 || max(p) == 0) return;
+        if (max(p) == 0) return;
         NBTTagCompound d = data(p);
         Vec3d chest = new Vec3d(p.posX, p.posY + 1.1, p.posZ);
         if (action == 0 || action == 1) {
@@ -209,13 +225,17 @@ public class Powers {
             arc(p, chest.add(p.getLookVec().scale(0.7)), end);
             thunder(p);
             if (t != null) t.attackEntityFrom(DamageSource.LIGHTNING_BOLT, 8F);
-        } else if (action == 4 && has(p, 2) && ready(p, "phase", 20)) {
-            phase(p);
+        } else if (action == 4 && has(p, 2) && ready(p, "phase", 100)) {
+            d.setBoolean("phasing", true);
+            d.setLong("phaseUntil", now(p) + 60);
         } else if (action == 5 && has(p, 3) && ready(p, "slowCd", 400)) {
             d.setLong("slowUntil", now(p) + 160);
             thunder(p);
-        } else if (action == 6 && ready(p, "special", 80)) {
+        } else if (action == 6 && kind >= 0 && kind < 4 && ready(p, "special", 80)) {
             special(p, kind, chest);
+        } else if (action == 9 && has(p, 7) && ready(p, "stopCd", 900)) {
+            d.setLong("stopUntil", now(p) + 100);
+            thunder(p);
         } else if (action == 7 && has(p, 6) && ready(p, "remnantCd", 600)) {
             remnant(p);
         }
@@ -240,7 +260,7 @@ public class Powers {
     private static void reaper(EntityPlayer p) {
         EntityWitherSkeleton r = new EntityWitherSkeleton(p.world);
         r.setPosition(p.posX + 4, p.posY + 1, p.posZ + 4);
-        r.setCustomNameTag("\u0416\u043d\u0435\u0446");
+        r.setCustomNameTag("\u0427\u0451\u0440\u043d\u044b\u0439 \u0424\u043b\u0435\u0448");
         r.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(100);
         r.getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(0.45);
         r.setHealth(100);
@@ -347,16 +367,15 @@ public class Powers {
         }
         int kind = suit(p);
         NBTTagCompound d = data(p);
-        int level = kind < 0 ? 0 : Math.min(d.getInteger("level"), max(p));
+        int level = Math.min(d.getInteger("level"), max(p));
         d.setInteger("level", level);
-        if (p.ticksExisted % 5 == 0) {
+        if (p.ticksExisted % 2 == 0) {
             int left = (int) Math.max(0, (d.getLong("tempUntil") - now(p)) / 20);
-            SpeedMod.NET.sendTo(new HudMessage(kind, level, type(p), left, rank(p), d.getInteger("xp"), max(p), d.getInteger("power"), skills(p)), (EntityPlayerMP) p);
+            SpeedMod.NET.sendTo(new HudMessage(kind, level, type(p), left, rank(p), d.getInteger("xp"), max(p), d.getInteger("power"), skills(p), d.getBoolean("phasing") ? 1 : 0), (EntityPlayerMP) p);
         }
-        if (kind >= 0 && d.getLong("slowUntil") > now(p)) {
-            for (EntityLivingBase other : p.world.getEntitiesWithinAABB(EntityLivingBase.class, p.getEntityBoundingBox().grow(16)))
-                if (other != p) other.addPotionEffect(new PotionEffect(MobEffects.SLOWNESS, 10, 5));
-        }
+        if (d.getBoolean("phasing") && now(p) > d.getLong("phaseUntil")
+                && p.world.getCollisionBoxes(p, p.getEntityBoundingBox()).isEmpty()) d.setBoolean("phasing", false);
+        minerSuit(p, kind);
         if (level > 0 && p.ticksExisted % 3 == 0) {
             double mx = p.posX - d.getDouble("lastX"), mz = p.posZ - d.getDouble("lastZ");
             d.setDouble("lastX", p.posX);
@@ -375,11 +394,103 @@ public class Powers {
                     new Vec3d(p.posX + r.nextDouble() - 0.5, p.posY + 1.6, p.posZ + r.nextDouble() - 0.5));
             }
         }
-        double want = level * 0.8;
+        double want = level * 0.35;
         AttributeModifier old = speed.getModifier(SPEED_ID);
         if (old != null && old.getAmount() == want) return;
         if (old != null) speed.removeModifier(SPEED_ID);
         if (want > 0) speed.applyModifier(new AttributeModifier(SPEED_ID, "speedmod", want, 2).setSaved(false));
+    }
+
+    private static final UUID HEALTH_ID = UUID.fromString("2b7e1c90-52aa-4d0b-9a1e-77c0d5b1a001");
+
+    private static void minerSuit(EntityPlayer p, int kind) {
+        NBTTagCompound d = data(p);
+        IAttributeInstance hp = p.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH);
+        boolean on = kind == 4;
+        if (on) {
+            p.addPotionEffect(new PotionEffect(MobEffects.NIGHT_VISION, 400, 0, false, false));
+            if (hp.getModifier(HEALTH_ID) == null) hp.applyModifier(new AttributeModifier(HEALTH_ID, "miner", 40, 0).setSaved(false));
+            if (!p.capabilities.allowFlying) {
+                p.capabilities.allowFlying = true;
+                d.setBoolean("fly", true);
+                p.sendPlayerAbilities();
+            }
+            if (!d.getBoolean("pick")) {
+                d.setBoolean("pick", true);
+                ItemStack pick = new ItemStack(SpeedMod.NAMED_PICK);
+                pick.addEnchantment(Enchantments.FORTUNE, 3);
+                pick.getTagCompound().setBoolean("Unbreakable", true);
+                if (!p.inventory.addItemStackToInventory(pick)) p.dropItem(pick, false);
+            }
+        } else {
+            if (hp.getModifier(HEALTH_ID) != null) {
+                hp.removeModifier(HEALTH_ID);
+                if (p.getHealth() > p.getMaxHealth()) p.setHealth(p.getMaxHealth());
+            }
+            if (d.getBoolean("fly")) {
+                d.setBoolean("fly", false);
+                if (!p.capabilities.isCreativeMode && !p.isSpectator()) {
+                    p.capabilities.allowFlying = false;
+                    p.capabilities.isFlying = false;
+                    p.sendPlayerAbilities();
+                }
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public void living(LivingEvent.LivingUpdateEvent e) {
+        EntityLivingBase en = e.getEntityLiving();
+        if (en instanceof EntityPlayer) {
+            EntityPlayer p = (EntityPlayer) en;
+            if (p.world.isRemote ? SpeedMod.proxy.phasing(p) : data(p).getBoolean("phasing")) {
+                p.noClip = true;
+                p.onGround = false;
+                p.fallDistance = 0;
+                if (p.world.isRemote) SpeedMod.proxy.phaseMove(p);
+            }
+            return;
+        }
+        if (en.world.isRemote) return;
+        for (EntityPlayer p : en.world.playerEntities) {
+            if (p.getDistanceSq(en) > 1024) continue;
+            if (data(p).getLong("stopUntil") > now(p) || data(p).getLong("slowUntil") > now(p) && en.ticksExisted % 5 != 0) {
+                // ticksExisted keeps running, so a slowed mob still gets every fifth tick
+                e.setCanceled(true);
+                return;
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public void wall(LivingAttackEvent e) {
+        if (e.getSource() == DamageSource.IN_WALL && e.getEntityLiving() instanceof EntityPlayer
+                && data((EntityPlayer) e.getEntityLiving()).getBoolean("phasing")) e.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public void namedPick(PlayerEvent.BreakSpeed e) {
+        if (e.getEntityPlayer().getHeldItemMainhand().getItem() == SpeedMod.NAMED_PICK && suit(e.getEntityPlayer()) != 4)
+            e.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public void bandit(LivingSpawnEvent.SpecialSpawn e) {
+        EntityLivingBase z = e.getEntityLiving();
+        if (e.getWorld().isRemote || !(z instanceof EntityZombie) || e.getWorld().rand.nextFloat() > 0.08F) return;
+        z.getEntityData().setBoolean("bandit", true);
+        ((EntityZombie) z).setCustomNameTag("\u0413\u0440\u0430\u0431\u0438\u0442\u0435\u043b\u044c");
+        z.setItemStackToSlot(EntityEquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+    }
+
+    @SubscribeEvent
+    public void loot(LivingDropsEvent e) {
+        EntityLivingBase z = e.getEntityLiving();
+        if (z.world.isRemote || !z.getEntityData().getBoolean("bandit")) return;
+        Item[] loot = {Items.COAL, Items.IRON_INGOT, Items.GOLD_INGOT, Items.EMERALD, SpeedMod.RUBY, Items.DIAMOND};
+        for (int i = 0; i < loot.length; i++)
+            if (z.world.rand.nextFloat() < 0.7F - i * 0.11F)
+                e.getDrops().add(new EntityItem(z.world, z.posX, z.posY, z.posZ, new ItemStack(loot[i], 1 + z.world.rand.nextInt(2))));
     }
 
     @SubscribeEvent
@@ -387,14 +498,14 @@ public class Powers {
         Entity src = e.getSource().getImmediateSource();
         if (!(src instanceof EntityPlayer) || !"player".equals(e.getSource().getDamageType())) return;
         EntityPlayer p = (EntityPlayer) src;
-        if (!p.world.isRemote && suit(p) >= 0 && (skills(p) & 32) != 0 && p.getHeldItemMainhand().isEmpty())
-            e.setAmount(e.getAmount() + 2 * data(p).getInteger("level"));
+        if (!p.world.isRemote && max(p) > 0 && (skills(p) & 32) != 0 && p.getHeldItemMainhand().isEmpty())
+            e.setAmount(e.getAmount() + data(p).getInteger("level"));
     }
 
     @SubscribeEvent
     public void kill(LivingDeathEvent e) {
         Entity src = e.getSource().getTrueSource();
-        if (src instanceof EntityPlayer && src != e.getEntity() && !src.world.isRemote && suit((EntityPlayer) src) >= 0)
+        if (src instanceof EntityPlayer && src != e.getEntity() && !src.world.isRemote && max((EntityPlayer) src) > 0)
             addXp((EntityPlayer) src, 20);
     }
 
@@ -405,7 +516,7 @@ public class Powers {
 
     @SubscribeEvent
     public void fall(LivingFallEvent e) {
-        if (e.getEntityLiving() instanceof EntityPlayer && suit((EntityPlayer) e.getEntityLiving()) >= 0)
+        if (e.getEntityLiving() instanceof EntityPlayer && max((EntityPlayer) e.getEntityLiving()) > 0)
             e.setCanceled(true);
     }
 }

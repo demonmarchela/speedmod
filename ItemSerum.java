@@ -11,6 +11,7 @@ import net.minecraft.world.World;
 
 public class ItemSerum extends Item {
     private final int type, seconds;
+    int lent = -1;
 
     public ItemSerum(String name, int type, int seconds) {
         this.type = type;
@@ -27,8 +28,10 @@ public class ItemSerum extends Item {
             NBTTagCompound d = Powers.data(p);
             boolean used = true;
             if (type < 0) Powers.addXp(p, 100);
+            else if (type == 0) used = true;
             else if (seconds == 0) used = Powers.gainPower(p, type);
-            else Powers.boost(p, type, seconds);
+            else if (type != 0) Powers.boost(p, type, seconds);
+            if (type == 0) Powers.lend(p, lent, seconds);
             if (used && !p.capabilities.isCreativeMode) stack.shrink(1);
         }
         return new ActionResult<>(EnumActionResult.SUCCESS, stack);

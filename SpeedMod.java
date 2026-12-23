@@ -1,6 +1,7 @@
 package speedmod;
 
 import java.util.ArrayList;
+import net.minecraft.creativetab.CreativeTabs;
 import java.util.List;
 import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.item.Item;
@@ -17,11 +18,13 @@ import net.minecraftforge.fml.relauncher.Side;
 @Mod(modid = SpeedMod.ID, name = "Speed Mod", version = "0.3", acceptedMinecraftVersions = "[1.12.2]")
 public class SpeedMod {
     public static final String ID = "speedmod";
-    public static final String[] SUITS = {"iskra", "antipod", "klinok", "veteran"};
+    public static final String[] SUITS = {"iskra", "antipod", "klinok", "veteran", "miner"};
     public static SimpleNetworkWrapper NET;
     @SidedProxy(clientSide = "speedmod.ClientProxy", serverSide = "speedmod.CommonProxy")
     public static CommonProxy proxy;
     public static final List<Item> ITEMS = new ArrayList<>();
+
+    public static Item RUBY, NAMED_PICK;
 
     static {
         String[] parts = {"_helmet", "_chest", "_legs", "_boots"};
@@ -33,6 +36,17 @@ public class SpeedMod {
         ITEMS.add(new ItemSerum("serum_v9", 3, 60));
         ITEMS.add(new ItemSerum("serum_v10", 4, 90));
         ITEMS.add(new ItemSerum("crystal", -1, 0));
+        for (int i = 0; i < Skills.NAME.length; i++) {
+            ItemSerum inj = new ItemSerum("inj_" + Skills.NAME[i], 0, 90);
+            inj.lent = i;
+            ITEMS.add(inj);
+        }
+        RUBY = new Item().setRegistryName(ID, "ruby").setUnlocalizedName(ID + ".ruby").setCreativeTab(CreativeTabs.MATERIALS);
+        ITEMS.add(RUBY);
+        ITEMS.add(new ItemDigger("drill", 1));
+        ITEMS.add(new ItemDigger("vein_pick", 2));
+        NAMED_PICK = new ItemDigger("flint_pick", 1);
+        ITEMS.add(NAMED_PICK);
     }
 
     @Mod.EventHandler

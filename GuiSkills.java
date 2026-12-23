@@ -14,7 +14,7 @@ import net.minecraft.util.ResourceLocation;
 
 public class GuiSkills extends GuiScreen {
     private static final Item[] ICONS = {Items.WATER_BUCKET, Item.getItemFromBlock(Blocks.LADDER), Items.ENDER_PEARL,
-        Items.CLOCK, Items.BLAZE_ROD, Items.IRON_SWORD, Items.ARMOR_STAND};
+        Items.CLOCK, Items.BLAZE_ROD, Items.IRON_SWORD, Items.ARMOR_STAND, Items.ENDER_EYE};
 
     static void icon(int power, int x, int y) {
         Minecraft.getMinecraft().getTextureManager().bindTexture(
