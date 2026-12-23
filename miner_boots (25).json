@@ -1,0 +1,1 @@
+{"type": "minecraft:crafting_shaped", "pattern": ["R R", "L L"], "key": {"L": {"item": "minecraft:iron_block"}, "R": {"item": "minecraft:diamond_block"}}, "result": {"item": "speedmod:miner_boots"}}
